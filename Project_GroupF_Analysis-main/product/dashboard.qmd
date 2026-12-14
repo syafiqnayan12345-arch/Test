@@ -1,0 +1,173 @@
+---
+title: "Unemployment and Jobs in Malaysia by State and Gender (2010–2025)"
+subtitle: "A Simple Guide for Final-Year University Students"
+author: "Project_Group_F (STISK2023)"
+date: today
+date-format: "MMMM D, YYYY"
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-location: right
+    toc-title: "Table of contents"
+    toc-depth: 2
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{python}
+import sys
+import json
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+ROOT = Path.cwd().resolve()
+if ROOT.name == "product":
+    ROOT = ROOT.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+CLEAN_PATH = ROOT / "data" / "processed" / "lfs_clean.csv"
+TABLES_DIR = ROOT / "outputs" / "tables"
+MANIFEST_PATH = ROOT / "data" / "raw" / "MANIFEST.json"
+
+df = pd.read_csv(CLEAN_PATH)
+gaps_df = pd.read_csv(TABLES_DIR / "state_gender_gap.csv")
+annual_df = pd.read_csv(TABLES_DIR / "annual_medians.csv")
+three_states_df = pd.read_csv(TABLES_DIR / "three_key_state.csv")
+
+ranked_states = gaps_df.sort_values("overall_median_u_rate", ascending=True).reset_index(drop=True)
+lowest_state = str(ranked_states.loc[0, "state"])
+lowest_u = float(ranked_states.loc[0, "overall_median_u_rate"])
+second_state = str(ranked_states.loc[1, "state"])
+second_u = float(ranked_states.loc[1, "overall_median_u_rate"])
+highest_state = str(ranked_states.iloc[-1]["state"])
+highest_u = float(ranked_states.iloc[-1]["overall_median_u_rate"])
+
+penang_u = float(gaps_df.loc[gaps_df["state"] == "Pulau Pinang", "overall_median_u_rate"].iloc[0])
+selangor_u = float(gaps_df.loc[gaps_df["state"] == "Selangor", "overall_median_u_rate"].iloc[0])
+
+y2025 = annual_df[annual_df["year"] == 2025].set_index("sex_label")
+y2010 = annual_df[annual_df["year"] == 2010].set_index("sex_label")
+
+u_2025_f = float(y2025.loc["Female", "median_u_rate"])
+u_2025_m = float(y2025.loc["Male", "median_u_rate"])
+p_2010_f = float(y2010.loc["Female", "median_p_rate"])
+p_2025_f = float(y2025.loc["Female", "median_p_rate"])
+p_2010_m = float(y2010.loc["Male", "median_p_rate"])
+p_2025_m = float(y2025.loc["Male", "median_p_rate"])
+p_gain_f = p_2025_f - p_2010_f
+
+u_peak_f = float(annual_df[(annual_df["year"] == 2021) & (annual_df["sex_label"] == "Female")]["median_u_rate"].iloc[0])
+u_peak_m = float(annual_df[(annual_df["year"] == 2020) & (annual_df["sex_label"] == "Male")]["median_u_rate"].iloc[0])
+
+wider_female_states = int((gaps_df["u_rate_gap_f_minus_m"] > 0).sum())
+max_gap_row = gaps_df.sort_values("u_rate_gap_f_minus_m", ascending=False).iloc[0]
+max_gap_state = str(max_gap_row["state"])
+max_gap_val = float(max_gap_row["u_rate_gap_f_minus_m"])
+
+# Overall EP ratio change in W.P. Kuala Lumpur (2015 vs 2025) from three_key_state.csv
+ts = three_states_df.copy()
+ts["working_age_pop"] = ts["lf"] / (ts["p_rate"] / 100)
+ts["employed"] = ts["lf"] - ts["lf_unemployed"]
+ep_overall = ts.groupby(["state", "year"], as_index=False)[["employed", "working_age_pop"]].sum()
+ep_overall["overall_ep_ratio"] = (ep_overall["employed"] / ep_overall["working_age_pop"]) * 100
+kl_2015 = float(ep_overall[(ep_overall["state"] == "W.P. Kuala Lumpur") & (ep_overall["year"] == 2015)]["overall_ep_ratio"].iloc[0])
+kl_2025 = float(ep_overall[(ep_overall["state"] == "W.P. Kuala Lumpur") & (ep_overall["year"] == 2025)]["overall_ep_ratio"].iloc[0])
+
+male_sub = df[df["sex_label"] == "Male"]
+female_sub = df[df["sex_label"] == "Female"]
+r_female = float(np.corrcoef(female_sub["p_rate"], female_sub["u_rate"])[0, 1])
+r_male = float(np.corrcoef(male_sub["p_rate"], male_sub["u_rate"])[0, 1])
+
+download_date = "2026-04-01"
+if MANIFEST_PATH.exists():
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    download_date = str(manifest.get("downloaded_at", download_date))[:10]
+
+n_rows = int(len(df))
+n_states = int(df["state"].nunique())
+year_min = int(df["year"].min())
+year_max = int(df["year"].max())
+```
+
+## Why This Matters
+
+As final-year students, many of us are starting to think about our first job. One question we keep asking is, **which state gives us a better chance of getting one?** So in this report, we compare unemployment and job participation across Malaysia, for both men and women.
+
+For this, we used yearly data from the Department of Statistics Malaysia (DOSM), taken from the OpenDOSM website (`lfs_state_sex.csv`). After cleaning, we had **`{python} n_rows`** rows of data covering **`{python} n_states`** states and federal territories from **`{python} year_min` to `{python} year_max`**. The original data also has a "both" group, which is men and women combined. We removed it so we don't count the same people twice. We also used the median (the middle value) instead of the average, because unemployment jumped during COVID-19 (2020–2021) and we didn't want that to affect the results too much.
+
+## Question 1: Which States Have the Lowest and Highest Unemployment?
+
+> **Research Question 1:** *From 2010 to 2025, which states usually had the lowest and highest unemployment rates, and how different were the rates for men and women?*
+
+**`{python} lowest_state`** (`{python} f"{lowest_u:.2f}%"`) and **`{python} second_state`** (`{python} f"{second_u:.2f}%"`) had the lowest unemployment rates. On the other hand, **`{python} highest_state`** had the highest, at **`{python} f"{highest_u:.2f}%"`**. Most states in Peninsular Malaysia stayed below **3.8%**, while Sabah and Sarawak generally had higher rates.
+
+![Figure 1: Typical (median) unemployment rate for each of the 16 states and federal territories, 2010 to 2025. Source: DOSM via OpenDOSM.](../outputs/figures/fig1_state_unemployment_ranking.png){fig-alt="Bar chart ranking all 16 Malaysian states and federal territories by their median unemployment rate from 2010 to 2025."}
+
+We also checked men and women separately and found that women had a higher unemployment rate than men in **`{python} wider_female_states` out of `{python} n_states` states**. The difference is very small in big city areas like **Selangor** and **W.P. Kuala Lumpur**. The biggest difference is in **`{python} max_gap_state`**, where the rate for women was `{python} f"{max_gap_val:.2f}"` percentage points higher than for men.
+
+![Figure 3: Unemployment rates for men (blue circle) and women (orange square) in each state, 2010 to 2025. Source: DOSM via OpenDOSM.](../outputs/figures/fig3_state_gender_gap.png){fig-alt="Dot plot comparing median unemployment rates for men and women in all 16 Malaysian states from 2010 to 2025."}
+
+## Question 2: Are More People Working or Looking for Work Now?
+
+> **Research Question 2:** *From 2010 to 2025, how did the share of men and women who are working or looking for work change? What about the share who actually have jobs?*
+
+First, a quick explanation. The **labour force participation rate** is the share of working-age people who either have a job or are looking for one. We can see that for women, it went up by **`{python} f"{p_gain_f:.1f}"` percentage points**, from **`{python} f"{p_2010_f:.1f}%"`** in 2010 to **`{python} f"{p_2025_f:.1f}%"`** in 2025. So the gap between men and women is getting smaller. For men, the rate stayed high, at **`{python} f"{p_2010_m:.1f}%"`** in 2010 and **`{python} f"{p_2025_m:.1f}%"`** in 2025.
+
+![Figure 2: Share of men and women who were working or looking for work, 2010 to 2025. Source: DOSM via OpenDOSM.](../outputs/figures/fig2_participation_rate_by_sex.png){fig-alt="Line chart from 2010 to 2025 showing the participation rate for women rising from 43.2% to 51.1%, while the rate for men stays near 80%."}
+
+We can also clearly see the effect of COVID-19. Unemployment went up to **`{python} f"{u_peak_f:.2f}%"`** for women in 2021 and **`{python} f"{u_peak_m:.2f}%"`** for men in 2020. By **2025**, it had come down to **`{python} f"{u_2025_f:.2f}%"`** for women and **`{python} f"{u_2025_m:.2f}%"`** for men, which is even lower than before the pandemic.
+
+![Figure 4: Unemployment rates for men and women, 2010 to 2025, showing the rise during COVID-19 and the recovery after. Source: DOSM via OpenDOSM.](../outputs/figures/fig4_unemployment_rate_by_sex.png){fig-alt="Line chart of unemployment rates for men and women from 2010 to 2025, peaking in 2020 and 2021 and then falling."}
+
+Next, we took a closer look at three important job markets: **W.P. Kuala Lumpur**, **Johor**, and **Pulau Pinang**. In the shaded years (2015–2025), more women joined the workforce, and the overall share of working-age people with jobs also went up. In **W.P. Kuala Lumpur**, for example, it rose from **`{python} f"{kl_2015:.1f}%"`** to **`{python} f"{kl_2025:.1f}%"`**.
+
+![Figure 5: Women's participation rate compared with the overall share of people with jobs in W.P. Kuala Lumpur, Johor, and Pulau Pinang, 2010 to 2025. Source: DOSM via OpenDOSM.](../outputs/figures/fig5_female_participation_vs_ep_ratio.png){fig-alt="Three line charts for W.P. Kuala Lumpur, Johor, and Pulau Pinang comparing women's participation rate with the overall share of working-age people who have jobs."}
+
+## Summary Table by State and Gender (2010–2025)
+
+Here is the full list of all `{python} n_states` states and federal territories, starting with the lowest unemployment rate. "Working or looking" means the labour force participation rate.
+
+```{python}
+#| output: asis
+tbl = ranked_states[[
+    "state",
+    "overall_median_u_rate",
+    "male_median_u_rate",
+    "female_median_u_rate",
+    "u_rate_gap_f_minus_m",
+    "male_median_p_rate",
+    "female_median_p_rate",
+]].copy()
+
+lines = [
+    "| State / Federal Territory | Unemployed, All (%) | Unemployed, Men (%) | Unemployed, Women (%) | Difference (Women − Men, points) | Men Working or Looking (%) | Women Working or Looking (%) |",
+    "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+]
+for _, r in tbl.iterrows():
+    gap_str = f"{r['u_rate_gap_f_minus_m']:+.2f}"
+    lines.append(
+        f"| {r['state']} | {r['overall_median_u_rate']:.2f}% | {r['male_median_u_rate']:.2f}% | "
+        f"{r['female_median_u_rate']:.2f}% | {gap_str} | {r['male_median_p_rate']:.1f}% | {r['female_median_p_rate']:.1f}% |"
+    )
+
+print("\n".join(lines))
+```
+
+## What This Means for Us as Graduates
+
+1. **We can consider states with low unemployment.** **`{python} lowest_state`** (`{python} f"{lowest_u:.2f}%"`), **`{python} second_state`** (`{python} f"{second_u:.2f}%"`), **Pulau Pinang** (`{python} f"{penang_u:.2f}%"`), and **Selangor** (`{python} f"{selangor_u:.2f}%"`) all had much lower rates than **`{python} highest_state`** (`{python} f"{highest_u:.2f}%"`). So we may have a better chance of finding work there.
+2. **It's worth checking the difference between men and women.** Women had higher unemployment than men in **`{python} wider_female_states` of `{python} n_states` states**, with the biggest difference in **`{python} max_gap_state`**. For female graduates, it may help to look at places where the difference is small, such as **Selangor** and **W.P. Kuala Lumpur**.
+3. **More women are joining the workforce.** Women's participation rose by **`{python} f"{p_gain_f:.1f}"` percentage points** from `{python} year_min` to `{python} year_max`. We also found that higher participation by women tended to go together with lower unemployment (r = `{python} f"{r_female:.2f}"`). But this doesn't prove that one caused the other.
+
+## Things to Keep in Mind
+
+- **This is not only about graduates.** Our data covers everyone of working age (15–64), not just people with degrees. It also doesn't tell us anything about starting salaries, demand for your field of study, or people working in jobs below their skill level.
+- **Putrajaya has less data.** Records for **W.P. Putrajaya** start in **2011**, not **2010**, so it has `30` rows instead of `32`.
+- **A pattern is not a cause.** The r value shows how closely two things move together, on a scale from -1 to 1. It was `{python} f"{r_female:.2f}"` for women and `{python} f"{r_male:.2f}"` for men. It cannot tell us whether any state policy caused these results.
+- **Where the data came from:** DOSM Labour Force Survey via OpenDOSM (`lfs_state_sex.csv`, licence **CC BY 4.0**), downloaded on **`{python} download_date`** using `fetch_data.py`. We had `{python} n_rows` rows after removing the combined "both" group.
